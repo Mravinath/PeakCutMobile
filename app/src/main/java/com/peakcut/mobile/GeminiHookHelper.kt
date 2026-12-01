@@ -37,8 +37,8 @@ object GeminiHookHelper {
                 "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=$apiKey"
             val prompt =
                 "For clip #$clipIndex (at ${startSec}s) from '$cleanMovie', return strict JSON with keys: " +
-                ""hook" (4-6 word catchy title), "description" (1 engaging sentence), " +
-                ""hashtags" (5-7 relevant hashtags starting with #). Return ONLY JSON."
+                "\"hook\" (4-6 word catchy title), \"description\" (1 engaging sentence), " +
+                "\"hashtags\" (5-7 relevant hashtags starting with #). Return ONLY JSON."
 
             val body = JSONObject().put(
                 "contents",

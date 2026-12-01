@@ -168,11 +168,7 @@ class MainActivity : AppCompatActivity() {
 
             card.findViewById<MaterialButton>(R.id.btnCopyMeta).setOnClickListener {
                 val clipboard = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-                val text = "${clip.title}
-
-${clip.description}
-
-${clip.hashtags}"
+                val text = "${clip.title}\n\n${clip.description}\n\n${clip.hashtags}"
                 clipboard.setPrimaryClip(ClipData.newPlainText("Clip Caption", text))
                 Toast.makeText(this, "Description & #Tags copied!", Toast.LENGTH_SHORT).show()
             }
@@ -189,9 +185,7 @@ ${clip.hashtags}"
                 val shareIntent = Intent(Intent.ACTION_SEND).apply {
                     type = "video/mp4"
                     putExtra(Intent.EXTRA_STREAM, clip.uri)
-                    putExtra(Intent.EXTRA_TEXT, "${clip.description}
-
-${clip.hashtags}")
+                    putExtra(Intent.EXTRA_TEXT, "${clip.description}\n\n${clip.hashtags}")
                     addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
                 }
                 startActivity(Intent.createChooser(shareIntent, "Share Clip"))
