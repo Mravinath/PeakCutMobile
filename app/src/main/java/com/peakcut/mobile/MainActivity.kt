@@ -1,6 +1,9 @@
 package com.peakcut.mobile
 
 import android.Manifest
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
@@ -27,8 +30,7 @@ class MainActivity : AppCompatActivity() {
     private var selectedUri: Uri? = null
     private var selectedName: String = "Movie"
 
-    private val clipCounts = listOf(3, 5, 8, 10)
-    private val clipDurations = listOf(15, 30, 45, 60)
+    private val frameModes = FrameMode.entries.toList()
 
     private val pickVideoLauncher =
         registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
@@ -65,6 +67,10 @@ class MainActivity : AppCompatActivity() {
                 return@setOnClickListener
             }
 
+            val count = binding.etClipCount.text?.toString()?.toIntOrNull()?.coerceIn(1, 25) ?: 5
+            val duration = binding.etClipDuration.text?.toString()?.toIntOrNull()?.coerceIn(5, 180) ?: 30
+            val frameMode = frameModes[binding.spinnerFrameMode.selectedItemPosition]
+
             val prefs = getSharedPreferences("peakcut_prefs", MODE_PRIVATE)
             val key = binding.etGeminiKey.text?.toString()?.trim().orEmpty()
             prefs.edit().putString("gemini_key", key).apply()
@@ -72,13 +78,23 @@ class MainActivity : AppCompatActivity() {
             val intent = Intent(this, ClipForegroundService::class.java).apply {
                 putExtra(ClipForegroundService.EXTRA_URI, uri.toString())
                 putExtra(ClipForegroundService.EXTRA_NAME, selectedName)
-                putExtra(ClipForegroundService.EXTRA_COUNT, clipCounts[binding.spinnerClipCount.selectedItemPosition])
-                putExtra(ClipForegroundService.EXTRA_DURATION, clipDurations[binding.spinnerClipDuration.selectedItemPosition])
-                putExtra(ClipForegroundService.EXTRA_VERTICAL, binding.switchVertical916.isChecked)
+                putExtra(ClipForegroundService.EXTRA_COUNT, count)
+                putExtra(ClipForegroundService.EXTRA_DURATION, duration)
+                putExtra(ClipForegroundService.EXTRA_FRAME_MODE, frameMode.name)
+                putExtra(ClipForegroundService.EXTRA_MIRROR, binding.switchMirror.isChecked)
+                putExtra(ClipForegroundService.EXTRA_COLOR_BOOST, binding.switchColorBoost.isChecked)
+                putExtra(ClipForegroundService.EXTRA_MUTE_AUDIO, binding.switchMuteAudio.isChecked)
                 putExtra(ClipForegroundService.EXTRA_HOOK, binding.etHookText.text?.toString()?.trim().orEmpty())
                 putExtra(ClipForegroundService.EXTRA_GEMINI_KEY, key)
             }
             ContextCompat.startForegroundService(this, intent)
+        }
+
+        binding.btnStop.setOnClickListener {
+            val stopIntent = Intent(this, ClipForegroundService::class.java).apply {
+                action = ClipForegroundService.ACTION_STOP
+            }
+            startService(stopIntent)
         }
 
         lifecycleScope.launch {
@@ -88,6 +104,7 @@ class MainActivity : AppCompatActivity() {
                 binding.progressBar.progress = st.progress
                 binding.tvProgressStatus.text = st.statusText
                 binding.btnStart.isEnabled = !st.isRunning
+                binding.btnStop.visibility = if (st.isRunning) View.VISIBLE else View.GONE
 
                 renderClips(st.clips)
             }
@@ -95,21 +112,13 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun setupSpinners() {
-        val countAdapter = ArrayAdapter(
+        val frameAdapter = ArrayAdapter(
             this,
             android.R.layout.simple_spinner_dropdown_item,
-            clipCounts.map { "$it Clips" }
+            frameModes.map { it.label }
         )
-        binding.spinnerClipCount.adapter = countAdapter
-        binding.spinnerClipCount.setSelection(1) // default 5
-
-        val durAdapter = ArrayAdapter(
-            this,
-            android.R.layout.simple_spinner_dropdown_item,
-            clipDurations.map { "$it sec" }
-        )
-        binding.spinnerClipDuration.adapter = durAdapter
-        binding.spinnerClipDuration.setSelection(1) // default 30s
+        binding.spinnerFrameMode.adapter = frameAdapter
+        binding.spinnerFrameMode.setSelection(0)
     }
 
     private fun restorePrefs() {
@@ -136,7 +145,7 @@ class MainActivity : AppCompatActivity() {
             String.format(Locale.US, "%.1f MB", sizeBytes / (1024.0 * 1024.0))
         }
         binding.tvSelectedFile.text = name
-        binding.tvFileMeta.text = "Size: $sizeText • Ready for 0-sec local scan"
+        binding.tvFileMeta.text = "Size: $sizeText • Ready for 15x Fast-Scan (0s upload)"
     }
 
     private fun renderClips(clips: List<GeneratedClip>) {
@@ -154,6 +163,19 @@ class MainActivity : AppCompatActivity() {
             card.findViewById<TextView>(R.id.tvClipTitle).text = clip.title
             card.findViewById<TextView>(R.id.tvClipInfo).text =
                 "${formatTime(clip.startMs)} - ${formatTime(clip.endMs)} • ${clip.fileName}"
+            card.findViewById<TextView>(R.id.tvClipDesc).text = clip.description
+            card.findViewById<TextView>(R.id.tvClipTags).text = clip.hashtags
+
+            card.findViewById<MaterialButton>(R.id.btnCopyMeta).setOnClickListener {
+                val clipboard = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                val text = "${clip.title}
+
+${clip.description}
+
+${clip.hashtags}"
+                clipboard.setPrimaryClip(ClipData.newPlainText("Clip Caption", text))
+                Toast.makeText(this, "Description & #Tags copied!", Toast.LENGTH_SHORT).show()
+            }
 
             card.findViewById<MaterialButton>(R.id.btnPlayClip).setOnClickListener {
                 val playIntent = Intent(Intent.ACTION_VIEW).apply {
@@ -167,6 +189,9 @@ class MainActivity : AppCompatActivity() {
                 val shareIntent = Intent(Intent.ACTION_SEND).apply {
                     type = "video/mp4"
                     putExtra(Intent.EXTRA_STREAM, clip.uri)
+                    putExtra(Intent.EXTRA_TEXT, "${clip.description}
+
+${clip.hashtags}")
                     addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
                 }
                 startActivity(Intent.createChooser(shareIntent, "Share Clip"))

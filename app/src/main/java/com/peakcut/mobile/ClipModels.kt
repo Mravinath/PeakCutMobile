@@ -4,16 +4,24 @@ import android.net.Uri
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 
+enum class FrameMode(val label: String) {
+    VERTICAL_9_16("9:16 Vertical (Reels / Shorts)"),
+    PORTRAIT_4_5("4:5 Portrait (Instagram Feed)"),
+    SQUARE_1_1("1:1 Square"),
+    ORIGINAL_FAST("Original Frame (Ultra-Fast 2-4s Copy)")
+}
+
 data class PeakWindow(
     val index: Int,
     val startMs: Long,
     val endMs: Long,
-    val score: Double,
-    var hookTitle: String = ""
+    val score: Double
 )
 
 data class GeneratedClip(
     val title: String,
+    val description: String,
+    val hashtags: String,
     val startMs: Long,
     val endMs: Long,
     val uri: Uri,

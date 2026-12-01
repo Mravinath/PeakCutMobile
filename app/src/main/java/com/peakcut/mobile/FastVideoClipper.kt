@@ -17,8 +17,10 @@ import android.text.style.ForegroundColorSpan
 import androidx.media3.common.Effect
 import androidx.media3.common.MediaItem
 import androidx.media3.common.util.UnstableApi
+import androidx.media3.effect.Contrast
 import androidx.media3.effect.OverlayEffect
 import androidx.media3.effect.Presentation
+import androidx.media3.effect.ScaleAndRotateTransformation
 import androidx.media3.effect.TextOverlay
 import androidx.media3.effect.TextureOverlay
 import androidx.media3.transformer.Composition
@@ -33,9 +35,6 @@ import java.util.concurrent.TimeUnit
 
 object FastVideoClipper {
 
-    /**
-     * Ultra-fast stream copy (no re-encode) for original aspect ratio (~2-4 sec per clip).
-     */
     fun cutFastStreamCopy(
         context: Context,
         sourceUri: Uri,
@@ -101,15 +100,16 @@ object FastVideoClipper {
         }
     }
 
-    /**
-     * Hardware-accelerated 9:16 vertical crop + optional hook text overlay via Media3 Transformer.
-     */
     @androidx.annotation.OptIn(UnstableApi::class)
-    fun cutVertical916(
+    fun cutWithFrameAndEffects(
         context: Context,
         sourceUri: Uri,
         startMs: Long,
         endMs: Long,
+        frameMode: FrameMode,
+        mirrorFlip: Boolean,
+        colorBoost: Boolean,
+        muteAudio: Boolean,
         hookText: String,
         outFile: File
     ) {
@@ -124,12 +124,31 @@ object FastVideoClipper {
             .build()
 
         val videoEffects = mutableListOf<Effect>()
+
+        val ratio = when (frameMode) {
+            FrameMode.VERTICAL_9_16 -> 9f / 16f
+            FrameMode.PORTRAIT_4_5 -> 4f / 5f
+            FrameMode.SQUARE_1_1 -> 1f
+            FrameMode.ORIGINAL_FAST -> 16f / 9f
+        }
         videoEffects.add(
             Presentation.createForAspectRatio(
-                9f / 16f,
+                ratio,
                 Presentation.LAYOUT_SCALE_TO_FIT_WITH_CROP
             )
         )
+
+        if (mirrorFlip) {
+            videoEffects.add(
+                ScaleAndRotateTransformation.Builder()
+                    .setScale(-1f, 1f)
+                    .build()
+            )
+        }
+
+        if (colorBoost) {
+            videoEffects.add(Contrast(0.12f))
+        }
 
         if (hookText.isNotBlank()) {
             val spannable = SpannableString(hookText)
@@ -146,6 +165,7 @@ object FastVideoClipper {
         }
 
         val editedMediaItem = EditedMediaItem.Builder(mediaItem)
+            .setRemoveAudio(muteAudio)
             .setEffects(androidx.media3.transformer.Effects(emptyList(), videoEffects))
             .build()
 
@@ -177,9 +197,6 @@ object FastVideoClipper {
         exportError?.let { throw it }
     }
 
-    /**
-     * Saves the exported MP4 into phone Gallery (Movies/PeakCutMobile).
-     */
     fun saveToGallery(context: Context, tempFile: File, displayName: String): Uri {
         val values = ContentValues().apply {
             put(MediaStore.Video.Media.DISPLAY_NAME, displayName)
