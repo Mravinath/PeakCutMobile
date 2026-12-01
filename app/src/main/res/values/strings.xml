@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">PeakCut Mobile</string>
+    <string name="pick_movie">Select Movie (2–3 GB+)</string>
+    <string name="start_clipping">Generate Auto-Clips</string>
+    <string name="stop_clipping">Stop</string>
+</resources>
